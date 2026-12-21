@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e3a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Fiszki</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Roboto, Arial, sans-serif; margin: 0; background: #f6f8fb; color: #1f2937; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; min-height: 100vh; display: flex; flex-direction: column; }
+  h1 { font-size: 22px; margin: 4px 0 16px; }
+  .box { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .lang { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; border-bottom: 1px solid #f0f0f0; font-size: 17px; }
+  .lang:last-child { border-bottom: 0; }
+  .lang input { width: 22px; height: 22px; margin-right: 10px; vertical-align: middle; }
+  .muted { color: #6b7280; font-size: 13px; }
+  .sizes { display: flex; gap: 8px; }
+  .sizes button { flex: 1; }
+  button { font-size: 17px; padding: 14px; border-radius: 12px; border: 1px solid #d1d5db; background: #fff; color: #1f2937; }
+  button.sel { background: #111827; color: #fff; border-color: #111827; }
+  .primary { width: 100%; background: #111827; color: #fff; border: 0; font-weight: 600; }
+  .card { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 20px 0; }
+  .flag { font-size: 15px; color: #6b7280; margin-bottom: 14px; }
+  .pl { font-size: 26px; font-weight: 700; line-height: 1.3; }
+  .phrase { font-size: 24px; font-weight: 700; color: #065f46; margin-top: 28px; }
+  .example { font-size: 16px; color: #4b5563; margin-top: 10px; font-style: italic; line-height: 1.4; }
+  .rates { display: flex; gap: 8px; }
+  .rates button { flex: 1; font-weight: 600; }
+  .again { background: #fee2e2; border-color: #fecaca; }
+  .hard { background: #fef3c7; border-color: #fde68a; }
+  .good { background: #d1fae5; border-color: #a7f3d0; }
+  .progress { font-size: 13px; color: #6b7280; text-align: right; }
+  .spk { border: 0; background: transparent; font-size: 22px; padding: 4px 8px; vertical-align: middle; }
+  .err { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+  .link { border: 0; background: transparent; color: #6b7280; font-size: 15px; padding: 6px 0; }
+  textarea, input[type=text] { width: 100%; font: inherit; font-size: 15px; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; }
+  textarea { resize: vertical; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 8px; background: #e0e7ff; color: #3730a3; margin-right: 6px; }
+  .field { margin-bottom: 12px; padding-left: 10px; border-left: 3px solid transparent; }
+  .field.changed { border-left-color: #f59e0b; }
+  .field .old { font-size: 13px; color: #9ca3af; margin: 2px 0 4px; }
+  .btnrow { display: flex; gap: 8px; margin-top: 10px; }
+  .btnrow button { flex: 1; font-size: 15px; padding: 12px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; }
+  .status { font-size: 13px; color: #6b7280; margin: -8px 0 14px; }
+  .status.off { color: #b45309; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="setup" style="display:none">
+    <h1>Połączenie z arkuszem</h1>
+    <div class="box">
+      <div class="muted" style="margin-bottom:6px">Adres API (kończy się na /exec)</div>
+      <input type="text" id="cfgUrl" autocomplete="off">
+      <div class="muted" style="margin:12px 0 6px">Token</div>
+      <input type="text" id="cfgToken" autocomplete="off">
+      <div class="muted" style="margin-top:12px">Najprościej otworzyć link konfiguracyjny z maila, wtedy oba pola wypełnią się same.</div>
+    </div>
+    <button class="primary" id="cfgSave">Zapisz i synchronizuj</button>
+    <button class="link" id="cfgBack" style="margin-top:10px; display:none">← Wróć</button>
+    <div class="err" id="cfgErr"></div>
+  </div>
+
+  <div id="start" style="display:none">
+    <div class="topbar">
+      <h1>Fiszki</h1>
+      <button class="spk" id="settingsBtn" aria-label="Ustawienia" style="font-size:20px">⚙️</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="box" id="langs"></div>
+    <div class="box">
+      <div class="muted" style="margin-bottom:10px">Długość sesji</div>
+      <div class="sizes">
+        <button data-size="10">10</button>
+        <button data-size="20">20</button>
+        <button data-size="30">30</button>
+      </div>
+    </div>
+    <button class="primary" id="startBtn">Start</button>
+    <div class="err" id="startErr"></div>
+    <button class="link" id="reportsBtn" style="display:none; margin-top:14px;"></button>
+  </div>
+
+  <div id="session" style="display:none; flex:1; flex-direction:column;">
+    <div class="topbar">
+      <button class="link" id="quitBtn">← Wróć</button>
+      <div class="progress" id="progress"></div>
+    </div>
+    <div class="card">
+      <div class="flag" id="flag"></div>
+      <div class="pl" id="pl"></div>
+      <div id="back" style="display:none">
+        <div class="phrase"><span id="phrase"></span> <button class="spk" id="spkPhrase" aria-label="Odtwórz frazę">🔊</button></div>
+        <div class="example"><span id="example"></span> <button class="spk" id="spkExample" aria-label="Odtwórz zdanie">🔊</button></div>
+        <button class="link" id="usageBtn" style="margin-top:14px">📰 W użyciu</button>
+        <div id="usageBox" style="display:none; text-align:left; margin-top:8px"></div>
+      </div>
+    </div>
+    <div id="flagArea" style="display:none; margin-bottom:12px;">
+      <button class="link" id="flagBtn">🚩 Zgłoś kartę</button>
+      <div id="flagBox" style="display:none">
+        <textarea id="flagText" rows="3" placeholder="Co jest nie tak? Np. koncept sugeruje coś innego…"></textarea>
+        <div class="btnrow">
+          <button id="flagCancel">Anuluj</button>
+          <button id="flagSend" class="primary" style="font-size:15px">Wyślij zgłoszenie</button>
+        </div>
+      </div>
+    </div>
+    <button class="primary" id="showBtn">Pokaż</button>
+    <div class="rates" id="rates" style="display:none">
+      <button class="again" data-r="again">Nie znam</button>
+      <button class="hard" data-r="hard">Prawie</button>
+      <button class="good" data-r="good">Znam</button>
+    </div>
+    <div class="err" id="sessErr"></div>
+  </div>
+
+  <div id="summary" style="display:none">
+    <h1>Koniec sesji</h1>
+    <div class="box" id="sumStats"></div>
+    <div class="box" id="sumList"></div>
+    <button class="primary" id="homeBtn">Nowa sesja</button>
+  </div>
+
+  <div id="reports" style="display:none">
+    <button class="link" id="repHomeBtn">← Wróć</button>
+    <h1>Zgłoszenia</h1>
+    <div id="repList"></div>
+    <div class="err" id="repListErr"></div>
+  </div>
+
+  <div id="report" style="display:none">
+    <button class="link" id="repBackBtn">← Lista zgłoszeń</button>
+    <div class="box" id="repHead"></div>
+    <div id="repBody"></div>
+    <div class="err" id="repErr"></div>
+  </div>
+
+</div>
+
+<script>
+  // ---------- Pamięć w telefonie ----------
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem('fz_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('fz_' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  const NAMES = { SV: '🇸🇪 szwedzki', EN: '🇬🇧 angielski', ES: '🇪🇸 hiszpański', PT: '🇵🇹 portugalski' };
+  const PHRASE_FIELD = { SV: 'sv', EN: 'en', ES: 'es', PT: 'pt' };
+  const EXAMPLE_FIELD = { SV: 'ex_sv', EN: 'ex_en', ES: 'ex_es', PT: 'ex_pt' };
+
+  let cfg = LS.get('cfg', null);
+  let data = LS.get('data', null);      // karty, postęp, wstrzymane, przykłady (kopia z arkusza)
+  let queue = LS.get('queue', []);      // oceny i zgłoszenia czekające na wysłanie
+  let size = LS.get('size', 20);
+  let deckQueue = [], total = 0, done = 0, current = null, results = {};
+  let syncing = false, lastError = '', pushTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    const e = document.createElement(tag);
+    Object.assign(e, attrs || {});
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function dayKey(d) {
+    d = d || new Date();
+    const z = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+  }
+  function addDaysKey(days) {
+    const n = new Date();
+    return dayKey(new Date(n.getFullYear(), n.getMonth(), n.getDate() + days));
+  }
+  function uid() {
+    return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+  }
+
+  function show(id) {
+    ['setup', 'start', 'session', 'summary', 'reports', 'report'].forEach(s => {
+      $(s).style.display = s === id ? (s === 'session' ? 'flex' : 'block') : 'none';
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Połączenie z arkuszem ----------
+  async function api(action, payload) {
+    if (!cfg) throw new Error('Brak konfiguracji');
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ token: cfg.token, action: action }, payload || {})),
+      redirect: 'follow'
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'Błąd serwera');
+    return j.data;
+  }
+
+  // Wysyła kolejkę; gdy kolejka pusta i full=true, pobiera świeży stan z arkusza
+  async function sync(full) {
+    if (syncing || !cfg) return;
+    syncing = true;
+    renderStatus('Synchronizacja…');
+    try {
+      if (queue.length) {
+        const batch = queue.slice();
+        await api('push', { events: batch });
+        const sent = new Set(batch.map(e => e.eid));
+        queue = queue.filter(e => !sent.has(e.eid));
+        LS.set('queue', queue);
+      }
+      if (full && !queue.length) {
+        data = await api('pull');
+        LS.set('data', data);
+      }
+      LS.set('lastSync', Date.now());
+      lastError = '';
+    } catch (e) {
+      lastError = navigator.onLine ? e.message : 'offline';
+    } finally {
+      syncing = false;
+      renderStatus();
+      if ($('start').style.display === 'block') renderStart();
+    }
+  }
+
+  function schedulePush() {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { if (navigator.onLine) sync(false); }, 3000);
+  }
+
+  window.addEventListener('online', () => sync(true));
+  window.addEventListener('offline', () => { lastError = 'offline'; renderStatus(); });
+
+  function renderStatus(text) {
+    const s = $('status');
+    if (text) { s.textContent = text; s.className = 'status'; return; }
+    const waiting = queue.length ? ' · do wysłania: ' + queue.length : '';
+    if (!navigator.onLine || lastError) {
+      s.className = 'status off';
+      s.textContent = (!navigator.onLine || lastError === 'offline' ? 'Offline' : 'Błąd synchronizacji: ' + lastError) + waiting;
+    } else {
+      const t = LS.get('lastSync', 0);
+      s.className = 'status';
+      s.textContent = t
+        ? 'Zsynchronizowano ' + new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + waiting
+        : 'Jeszcze nie zsynchronizowano' + waiting;
+    }
+  }
+  $('status').onclick = () => sync(true);
+
+  // ---------- Konfiguracja ----------
+  function readSetupHash() {
+    const m = location.hash.match(/^#setup=(.+)$/);
+    if (!m) return;
+    const raw = m[1];
+    const cut = raw.lastIndexOf('|');
+    if (cut > 0) {
+      cfg = { url: decodeURIComponent(raw.slice(0, cut)), token: raw.slice(cut + 1) };
+      LS.set('cfg', cfg);
+    }
+    history.replaceState(null, '', location.pathname);
+  }
+
+  function openSetup() {
+    show('setup');
+    $('cfgUrl').value = cfg ? cfg.url : '';
+    $('cfgToken').value = cfg ? cfg.token : '';
+    $('cfgBack').style.display = data ? 'block' : 'none';
+    $('cfgErr').textContent = '';
+  }
+  $('settingsBtn').onclick = openSetup;
+  $('cfgBack').onclick = goHome;
+  $('cfgSave').onclick = async () => {
+    const url = $('cfgUrl').value.trim(), token = $('cfgToken').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !token) {
+      $('cfgErr').textContent = 'Sprawdź adres (musi kończyć się na /exec) i token.';
+      return;
+    }
+    cfg = { url: url, token: token };
+    LS.set('cfg', cfg);
+    $('cfgErr').textContent = 'Łączę…';
+    await sync(true);
+    if (lastError) { $('cfgErr').textContent = 'Nie udało się połączyć: ' + lastError; return; }
+    goHome();
+  };
+
+  // ---------- Ekran startowy ----------
+  function goHome() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (!cfg) return openSetup();
+    if (!data) {
+      openSetup();
+      $('cfgErr').textContent = 'Pobieram karty…';
+      sync(true).then(() => {
+        if (data) goHome();
+        else $('cfgErr').textContent = 'Nie udało się pobrać kart: ' + (lastError || 'nieznany błąd');
+      });
+      return;
+    }
+    show('start');
+    renderStart();
+    renderStatus();
+    if (navigator.onLine) sync(true);
+  }
+  $('homeBtn').onclick = goHome;
+  $('quitBtn').onclick = goHome;
+  $('repHomeBtn').onclick = goHome;
+
+  function isPaused(key) { return data.paused.indexOf(key) >= 0; }
+
+  function counts() {
+    const today = dayKey();
+    const out = {};
+    Object.keys(NAMES).forEach(lang => {
+      let due = 0, fresh = 0;
+      data.cards.forEach(c => {
+        if (!String(c[PHRASE_FIELD[lang]] || '').trim()) return;
+        const key = c.id + '|' + lang;
+        if (isPaused(key)) return;
+        const p = data.progress[key];
+        if (!p) fresh++;
+        else if (p.due <= today) due++;
+      });
+      out[lang] = { due: due, fresh: fresh };
+    });
+    return out;
+  }
+
+  function renderStart() {
+    if (!data) return;
+    const saved = LS.get('langs', ['SV']);
+    const c = counts();
+    const box = $('langs');
+    box.innerHTML = '';
+    Object.keys(NAMES).forEach(l => {
+      const row = el('label', { className: 'lang' });
+      const left = el('span');
+      const cb = el('input', { type: 'checkbox', value: l, checked: saved.indexOf(l) >= 0 });
+      left.appendChild(cb);
+      left.appendChild(document.createTextNode(NAMES[l]));
+      row.appendChild(left);
+      row.appendChild(el('span', { className: 'muted' }, 'czeka: ' + c[l].due + ' · nowe: ' + c[l].fresh));
+      box.appendChild(row);
+    });
+    document.querySelectorAll('.sizes button').forEach(b => b.classList.toggle('sel', Number(b.dataset.size) === size));
+    const n = data.paused.length;
+    $('reportsBtn').style.display = n ? 'block' : 'none';
+    $('reportsBtn').textContent = '🚩 Zgłoszenia do przejrzenia: ' + n;
+  }
+
+  document.querySelectorAll('.sizes button').forEach(b => b.onclick = () => {
+    size = Number(b.dataset.size);
+    LS.set('size', size);
+    renderStart();
+  });
+
+  // ---------- Sesja ----------
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+  }
+
+  function buildDeck(langs, n) {
+    const today = dayKey();
+    const due = [], fresh = [];
+    data.cards.forEach(c => {
+      langs.forEach(lang => {
+        const phrase = String(c[PHRASE_FIELD[lang]] || '').trim();
+        if (!phrase) return;
+        const key = c.id + '|' + lang;
+        if (isPaused(key)) return;
+        const card = { id: c.id, lang: lang, pl: c.pl, phrase: phrase, example: String(c[EXAMPLE_FIELD[lang]] || '') };
+        const p = data.progress[key];
+        if (!p) fresh.push(card);
+        else if (p.due <= today) { card.dueKey = p.due; due.push(card); }
+      });
+    });
+    shuffle(due);
+    due.sort((a, b) => (a.dueKey < b.dueKey ? -1 : a.dueKey > b.dueKey ? 1 : 0));
+    shuffle(fresh);
+    const deck = due.slice(0, n);
+    if (n > deck.length) deck.push.apply(deck, fresh.slice(0, n - deck.length));
+    shuffle(deck);
+    for (let i = 1; i < deck.length; i++) {
+      if (deck[i].id !== deck[i - 1].id) continue;
+      for (let j = i + 1; j < deck.length; j++) {
+        if (deck[j].id !== deck[i - 1].id) { const t = deck[i]; deck[i] = deck[j]; deck[j] = t; break; }
+      }
+    }
+    return deck;
+  }
+
+  $('startBtn').onclick = () => {
+    const langs = [...document.querySelectorAll('#langs input:checked')].map(i => i.value);
+    if (!langs.length) { $('startErr').textContent = 'Wybierz co najmniej jeden język.'; return; }
+    LS.set('langs', langs);
+    const deck = buildDeck(langs, size);
+    if (!deck.length) { $('startErr').textContent = 'Na dziś nie ma kart w tych językach.'; return; }
+    $('startErr').textContent = '';
+    deckQueue = deck; total = deck.length; done = 0; results = {};
+    $('sessErr').textContent = '';
+    show('session');
+    next();
+  };
+
+  function next() {
+    if (!deckQueue.length) return finish();
+    current = deckQueue.shift();
+    $('progress').textContent = done + ' / ' + total;
+    $('flag').textContent = NAMES[current.lang];
+    $('pl').textContent = current.pl;
+    $('phrase').textContent = current.phrase;
+    $('example').textContent = current.example;
+    $('spkExample').style.display = current.example ? 'inline' : 'none';
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    $('back').style.display = 'none';
+    $('rates').style.display = 'none';
+    $('flagArea').style.display = 'none';
+    $('flagBox').style.display = 'none';
+    $('flagBtn').style.display = 'inline';
+    $('flagText').value = '';
+    $('usageBox').style.display = 'none';
+    $('usageBox').innerHTML = '';
+    $('usageBtn').style.display = 'inline';
+    $('showBtn').style.display = 'block';
+  }
+
+  $('showBtn').onclick = () => {
+    $('back').style.display = 'block';
+    $('showBtn').style.display = 'none';
+    $('rates').style.display = 'flex';
+    $('flagArea').style.display = 'block';
+  };
+
+  // Ta sama reguła co w arkuszu: good = wyżej, hard = bez zmian, again = z 3+ na 2, z 1–2 na 1
+  function computeRating(p, result) {
+    const max = data.intervals.length;
+    let box;
+    if (!p) box = result === 'good' ? 2 : 1;
+    else if (result === 'good') box = Math.min(p.box + 1, max);
+    else if (result === 'hard') box = p.box;
+    else box = p.box >= 3 ? 2 : 1;
+    let streak = p ? (p.streak || 0) : 0;
+    if (result === 'again') streak++;
+    else if (result === 'good') streak = 0;
+    return { box: box, streak: streak };
+  }
+
+  function rate(r) {
+    const key = current.id + '|' + current.lang;
+    const res = computeRating(data.progress[key], r);
+    let streak = res.streak;
+    if (streak >= data.streakLimit && !isPaused(key)) { data.paused.push(key); streak = 0; }
+    data.progress[key] = { box: res.box, due: addDaysKey(data.intervals[res.box - 1]), streak: streak };
+    LS.set('data', data);
+    queue.push({ eid: uid(), type: 'rate', id: current.id, lang: current.lang, result: r, ts: Date.now() });
+    LS.set('queue', queue);
+    results[key] = { r: r, card: current };
+    done++;
+    schedulePush();
+    next();
+  }
+  document.querySelectorAll('#rates button').forEach(b => b.onclick = () => rate(b.dataset.r));
+
+  function finish() {
+    const res = Object.values(results);
+    const c = r => res.filter(x => x.r === r).length;
+    $('sumStats').innerHTML = '';
+    $('sumStats').appendChild(document.createTextNode('Znam: ' + c('good') + ' · Prawie: ' + c('hard') + ' · Nie znam: ' + c('again')));
+    const list = $('sumList');
+    list.innerHTML = '';
+    const weak = res.filter(x => x.r !== 'good');
+    if (!weak.length) list.textContent = 'Wszystko znane 💪';
+    else {
+      list.appendChild(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Do przejrzenia:'));
+      weak.forEach(x => list.appendChild(el('div', { style: 'margin-bottom:8px' },
+        NAMES[x.card.lang].split(' ')[0] + ' ' + x.card.pl + ' → ' + x.card.phrase)));
+    }
+    show('summary');
+    if (navigator.onLine) sync(false);
+  }
+
+  // ---------- Czytanie na głos ----------
+  const VOICE_LANG = { SV: 'sv-SE', EN: 'en-GB', ES: 'es-ES', PT: 'pt-PT' };
+  let voices = [];
+  function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function speak(text, lang) {
+    if (!window.speechSynthesis || !text) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/\s*\/\s*/g, ', '));
+    u.lang = VOICE_LANG[lang];
+    const exact = voices.filter(v => v.lang.replace('_', '-').toLowerCase() === u.lang.toLowerCase());
+    const v = exact.find(v => /google/i.test(v.name)) || exact[0];
+    if (v) u.voice = v;
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }
+  $('spkPhrase').onclick = () => speak(current.phrase, current.lang);
+  $('spkExample').onclick = () => speak(current.example, current.lang);
+
+  // ---------- Zgłaszanie karty ----------
+  $('flagBtn').onclick = () => {
+    $('flagBtn').style.display = 'none';
+    $('flagBox').style.display = 'block';
+    $('rates').style.display = 'none';
+    $('flagText').focus();
+  };
+  $('flagCancel').onclick = () => {
+    $('flagText').blur();
+    $('flagBox').style.display = 'none';
+    $('flagBtn').style.display = 'inline';
+    $('rates').style.display = 'flex';
+    $('sessErr').textContent = '';
+  };
+  $('flagSend').onclick = () => {
+    const comment = $('flagText').value.trim();
+    if (!comment) { $('sessErr').textContent = 'Napisz krótko, co jest nie tak.'; return; }
+    $('flagText').blur();
+    $('sessErr').textContent = '';
+    const key = current.id + '|' + current.lang;
+    if (!isPaused(key)) data.paused.push(key);
+    LS.set('data', data);
+    queue.push({ eid: uid(), type: 'flag', id: current.id, lang: current.lang, comment: comment, ts: Date.now() });
+    LS.set('queue', queue);
+    done++;
+    schedulePush();
+    next();
+  };
+
+  // ---------- W użyciu ----------
+  $('usageBtn').onclick = () => loadUsage(false);
+
+  async function loadUsage(force) {
+    const card = current, key = card.id + '|' + card.lang;
+    const box = $('usageBox');
+    $('usageBtn').style.display = 'none';
+    box.style.display = 'block';
+    box.innerHTML = '';
+    const cached = data.usage && data.usage[key];
+    if (!force && cached && cached.phrase === card.phrase) return renderUsage(cached.examples, true);
+    if (!navigator.onLine) { box.appendChild(el('div', { className: 'muted' }, 'Brak internetu. Przykłady wyszukam, gdy będzie połączenie.')); return; }
+    box.appendChild(el('div', { className: 'muted' }, 'Szukam prawdziwych użyć… (do ok. 40 sekund)'));
+    try {
+      const res = await api('usage', { id: card.id, lang: card.lang, force: force });
+      data.usage = data.usage || {};
+      data.usage[key] = { phrase: card.phrase, examples: res.examples };
+      LS.set('data', data);
+      if (current === card) renderUsage(res.examples, true);
+    } catch (e) {
+      if (current !== card) return;
+      box.innerHTML = '';
+      box.appendChild(el('div', { className: 'err' }, 'Błąd: ' + e.message));
+    }
+  }
+
+  function renderUsage(examples, canRefresh) {
+    const box = $('usageBox');
+    box.innerHTML = '';
+    if (!examples.length) box.appendChild(el('div', { className: 'muted' }, 'Nie znalazłem prawdziwych użyć tej frazy.'));
+    examples.forEach(x => {
+      const item = el('div', { className: 'box' });
+      item.style.padding = '12px';
+      item.style.marginBottom = '8px';
+      item.appendChild(el('div', { style: 'font-style:italic; line-height:1.4' }, '„' + x.quote + '”'));
+      const a = el('a', { href: x.url, target: '_blank', rel: 'noopener', className: 'muted' }, x.source || 'źródło');
+      a.style.display = 'inline-block';
+      a.style.marginTop = '6px';
+      item.appendChild(a);
+      box.appendChild(item);
+    });
+    if (canRefresh && navigator.onLine) {
+      const again = el('button', { className: 'link' }, '↻ Szukaj nowych przykładów');
+      again.onclick = () => loadUsage(true);
+      box.appendChild(again);
+    }
+  }
+
+  // ---------- Zgłoszenia: przegląd propozycji (tylko online) ----------
+  const FIELD_LABELS = {
+    pl: 'Koncept PL', sv: 'SV', en: 'EN', es: 'ES', pt: 'PT',
+    ex_sv: 'Zdanie SV', ex_en: 'Zdanie EN', ex_es: 'Zdanie ES', ex_pt: 'Zdanie PT', ex_pl: 'Zdanie PL'
+  };
+  const FIELDS = Object.keys(FIELD_LABELS);
+  let reports = [], openRep = null;
+
+  $('reportsBtn').onclick = openReports;
+  $('repBackBtn').onclick = openReports;
+
+  async function openReports() {
+    show('reports');
+    $('repListErr').textContent = '';
+    const list = $('repList');
+    list.innerHTML = '';
+    if (!navigator.onLine) { list.appendChild(el('div', { className: 'muted' }, 'Zgłoszenia można przeglądać tylko z internetem.')); return; }
+    list.appendChild(el('div', { className: 'muted' }, 'Ładowanie…'));
+    try {
+      if (queue.length) await sync(false); // najpierw wyślij zgłoszenia zrobione offline
+      reports = await api('reports');
+      renderReportList();
+    } catch (e) {
+      list.innerHTML = '';
+      $('repListErr').textContent = e.message;
+    }
+  }
+
+  function renderReportList() {
+    const box = $('repList');
+    box.innerHTML = '';
+    if (!reports.length) { box.appendChild(el('div', { className: 'muted' }, 'Brak otwartych zgłoszeń.')); return; }
+    reports.forEach(r => {
+      const item = el('div', { className: 'box' });
+      item.style.cursor = 'pointer';
+      const head = el('div');
+      head.appendChild(el('span', { className: 'tag' }, r.lang));
+      head.appendChild(el('span', { className: 'tag' }, r.source === 'AUTO' ? 'automatyczne' : 'Twoje'));
+      item.appendChild(head);
+      item.appendChild(el('div', { style: 'font-weight:600; margin:8px 0 4px' }, r.current.pl));
+      item.appendChild(el('div', { className: 'muted' }, r.comment));
+      item.appendChild(el('div', { className: 'muted', style: 'margin-top:6px' }, r.proposal ? '✓ Propozycja gotowa' : 'Czeka na propozycję'));
+      item.onclick = () => openReport(r);
+      box.appendChild(item);
+    });
+  }
+
+  function openReport(r) {
+    openRep = r;
+    show('report');
+    $('repErr').textContent = '';
+    const h = $('repHead');
+    h.innerHTML = '';
+    const t = el('div');
+    t.appendChild(el('span', { className: 'tag' }, NAMES[r.lang]));
+    t.appendChild(el('span', { className: 'tag' }, r.source === 'AUTO' ? 'automatyczne' : 'Twoje zgłoszenie'));
+    h.appendChild(t);
+    h.appendChild(el('div', { style: 'margin-top:8px' }, r.comment));
+    if (r.proposal) renderProposal(r);
+    else requestProposal('');
+  }
+
+  async function requestProposal(reason) {
+    $('repErr').textContent = '';
+    const body = $('repBody');
+    body.innerHTML = '';
+    body.appendChild(el('div', { className: 'box muted' }, 'Claude przygotowuje propozycję… (do ok. 30 sekund)'));
+    try {
+      openRep.proposal = await api('proposal', { rid: openRep.rid, reason: reason });
+      renderProposal(openRep);
+    } catch (e) {
+      body.innerHTML = '';
+      $('repErr').textContent = 'Błąd: ' + e.message;
+      const retry = el('button', { className: 'primary', style: 'margin-top:10px' }, 'Spróbuj ponownie');
+      retry.onclick = () => requestProposal(reason);
+      body.appendChild(retry);
+    }
+  }
+
+  function renderProposal(r) {
+    const body = $('repBody');
+    body.innerHTML = '';
+    const p = r.proposal;
+    if (p.explanation) body.appendChild(el('div', { className: 'box' }, '💡 ' + p.explanation));
+    const form = el('div', { className: 'box' });
+    const changed = FIELDS.filter(f => (p[f] || '') !== (r.current[f] || ''));
+    form.appendChild(el('div', { className: 'muted', style: 'margin-bottom:10px' },
+      changed.length ? 'Zmienione pola oznaczone na pomarańczowo. Możesz je jeszcze poprawić.' : 'Claude nie proponuje zmian.'));
+    FIELDS.forEach(f => {
+      const isChanged = changed.indexOf(f) >= 0;
+      const wrap = el('div', { className: 'field' + (isChanged ? ' changed' : '') });
+      wrap.appendChild(el('div', { className: 'muted' }, FIELD_LABELS[f] + (isChanged ? ' · zmienione' : '')));
+      if (isChanged) wrap.appendChild(el('div', { className: 'old' }, 'Było: ' + (r.current[f] || '—')));
+      const ta = el('textarea', { rows: f.indexOf('ex_') === 0 ? 2 : 1, id: 'f_' + f });
+      ta.value = p[f] || '';
+      wrap.appendChild(ta);
+      form.appendChild(wrap);
+    });
+    body.appendChild(form);
+
+    const approve = el('button', { className: 'primary' }, 'Zatwierdź');
+    approve.onclick = async () => {
+      const fields = {};
+      FIELDS.forEach(f => fields[f] = $('f_' + f).value.trim());
+      approve.disabled = true;
+      try {
+        await api('approve', { rid: r.rid, fields: fields });
+        await sync(true);
+        openReports();
+      } catch (e) { approve.disabled = false; $('repErr').textContent = e.message; }
+    };
+    body.appendChild(approve);
+
+    const row = el('div', { className: 'btnrow' });
+    const fix = el('button', {}, 'Popraw');
+    const keep = el('button', {}, 'Zostaw bez zmian');
+    row.appendChild(fix);
+    row.appendChild(keep);
+    body.appendChild(row);
+
+    const fixBox = el('div', { style: 'display:none; margin-top:12px' });
+    const reason = el('textarea', { rows: 3, placeholder: 'Dlaczego odrzucasz? Np. ES ok, ale koncept dalej za ogólny…' });
+    const send = el('button', { className: 'primary', style: 'margin-top:8px' }, 'Poproś o nową propozycję');
+    fixBox.appendChild(reason);
+    fixBox.appendChild(send);
+    body.appendChild(fixBox);
+
+    fix.onclick = () => { fixBox.style.display = 'block'; reason.focus(); };
+    send.onclick = () => {
+      const why = reason.value.trim();
+      if (!why) { $('repErr').textContent = 'Napisz, co jest nie tak z propozycją.'; return; }
+      requestProposal(why);
+    };
+    keep.onclick = async () => {
+      keep.disabled = true;
+      try {
+        await api('keep', { rid: r.rid });
+        await sync(true);
+        openReports();
+      } catch (e) { keep.disabled = false; $('repErr').textContent = e.message; }
+    };
+  }
+
+  // ---------- Start ----------
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  readSetupHash();
+  goHome();
+</script>
+</body>
+</html>
